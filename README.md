@@ -5,6 +5,7 @@ Serveur maison sous Ubuntu, avec Docker Compose :
 | Application | Rôle | Adresse |
 |---|---|---|
 | **Homepage** | Page d'accueil qui regroupe tout | `http://IP:3000` |
+| **[Roma](#roma)** | Production du webtoon et commentaires Git (optionnel) | `http://IP:8000/roma/` |
 | **Immich** | Sauvegarde des photos (comme Google Photos) | `http://IP:2283` |
 | **Jellyfin** | Films et séries (« mini Netflix ») | `http://IP:8096` |
 | **Seerr** (ex-Jellyseerr) | Demandes de films et séries | `http://IP:5055` |
@@ -216,3 +217,84 @@ Si ton PC a un processeur **Intel avec puce graphique intégrée** (Quick Sync),
 | Jellyfin ne voit pas les films | Vérifie les droits : `sudo chown -R $USER: /srv/homeserver/media` |
 | Vaultwarden : page blanche / erreur crypto | Il faut passer par HTTPS (voir la section Vaultwarden) |
 | Immich lent au début | Normal : il analyse les photos (visages, recherche). Ça peut prendre des heures la première fois |
+
+## Roma
+
+Le profil Compose `roma` héberge [webtoon](https://github.com/AdrienDuot/webtoon/tree/codex/mise-en-scene-estia)
+sur la branche `codex/mise-en-scene-estia`. Intégrer d’abord les modifications
+de l’interface dans cette branche. Les lancements sur PC restent inchangés.
+
+### Première installation sur Ubuntu
+
+Depuis le dossier Home_Server avec le compte habituel (PUID et PGID du .env),
+vérifier que SERVER_IP est l’IP LAN fixe de la machine. Prévoir de la place
+pour le clone complet, ses médias et une seconde copie temporaire des fichiers.
+Vérifier que le port 8000 est libre.
+
+```bash
+bash roma/setup.sh
+```
+
+Le script utilise curl, Python 3, OpenSSL et ssh-keygen. Il crée une clé SSH
+dédiée et un mot de passe dans `$APPDATA/webtoon/keys`, hors du dépôt.
+Il récupère les clés d’hôte SSH publiées par GitHub via HTTPS.
+Copier **uniquement la clé publique affichée** dans
+[webtoon → Settings → Deploy keys → Add deploy key](https://github.com/AdrienDuot/webtoon/settings/keys).
+Cocher **Allow write access**. La branche doit accepter les push directs de cette clé.
+Réserver les droits de modification du dépôt aux personnes de confiance, car le
+bouton Pull exécute le code Python de cette branche avec accès à la clé.
+
+Ajouter `COMPOSE_PROFILES=roma` dans le fichier `.env` existant (ou ajouter
+`,roma` aux profils actifs). Puis lancer uniquement Roma et la page d’accueil.
+
+```bash
+docker compose config --quiet
+docker compose up -d --build webtoon homepage
+docker compose logs -f webtoon
+```
+
+Le premier clone peut prendre plusieurs minutes. Ouvrir la tuile Roma ou
+`http://IP_DU_SERVEUR:8000/roma/`. L’identifiant est **roma**. La commande
+pour lire le mot de passe est affichée par le script. Pour changer le mot de passe,
+remplacer le contenu de `keys/password` et redémarrer le service.
+Avec ce mot de passe, toute personne connectée peut commenter et déployer.
+
+### Accès privé et HTTPS
+
+Ne pas ouvrir le port sur la box. HTTP Basic transmet le mot de passe sans
+chiffrement sur le LAN. Préférer HTTPS via Tailscale, notamment en Wi-Fi partagé.
+
+```bash
+sudo tailscale serve --bg --https=8444 http://127.0.0.1:8000
+```
+
+Dans `.env`, définir les origines exactes sans barre finale ni espaces, en
+remplaçant les deux adresses par l’IP du serveur et le nom fourni par Tailscale.
+
+```dotenv
+ROMA_ORIGINS=http://192.168.1.50:8000,https://mon-serveur.exemple.ts.net:8444
+```
+
+Appliquer avec `docker compose up -d webtoon`, puis ouvrir
+`https://mon-serveur.exemple.ts.net:8444/roma/`. Pour désactiver l’accès
+LAN direct, retirer la publication du port sur SERVER_IP et conserver celle
+sur 127.0.0.1. Adapter alors le lien Homepage à l’adresse HTTPS.
+
+### Synchronisation et dépannage
+
+- Chaque changement de `roma/production/commentaires.json` crée un commit local.
+  L’envoi se fait en arrière-plan. En cas de panne, nouvel essai chaque minute.
+  Sur le PC, récupérer les commentaires avec `git pull --ff-only` avant de travailler.
+- **Pull et redéployer** récupère la branche, vérifie la page et l’API dans
+  une copie temporaire, puis relance le serveur. La passerelle reste en place.
+  Pour mettre à jour la passerelle elle-même, relancer la commande Compose avec `--build`.
+- Si le PC a poussé entre-temps, utiliser Pull pour rejouer les commentaires
+  locaux sur le nouveau code. Si les deux côtés ont modifié les commentaires,
+  la bascule est bloquée. Sauvegarder le dossier `$APPDATA/webtoon/data`
+  avant toute intervention. Consulter `docker compose logs webtoon`.
+  Le clone `data/repo` peut être en HEAD détachée. Conserver le commit local
+  sur une branche de secours et réconcilier les historiques manuellement avant
+  de relancer le service. Ne pas forcer le push ni supprimer le volume.
+- Pour tester hors production avec les deux dépôts locaux et les ports 8100–8101
+  libres, lancer `WEBTOON=../webtoon python3 roma/test_gateway.py`. Le test crée
+  un dépôt Git temporaire et ne contacte pas GitHub.
