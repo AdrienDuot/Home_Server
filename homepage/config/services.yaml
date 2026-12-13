@@ -42,6 +42,9 @@
         #   key: "{{HOMEPAGE_VAR_SEERR_KEY}}"
 
 - Outils:
+    - Roma – Webtoon:
+        href: http://{{HOMEPAGE_VAR_SERVER_IP}}:8000/roma/
+        description: Production et commentaires
     - Vaultwarden:
         icon: vaultwarden.png
         href: http://{{HOMEPAGE_VAR_SERVER_IP}}:8222
