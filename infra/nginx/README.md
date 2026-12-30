@@ -24,3 +24,6 @@ Let's Encrypt émet des certificats IP publics de courte durée (160 h). Certbot
 - Ports 8100 et 8101 confirmés libres par la pré-vérification SSH du 30/12/2026 (instantané, à revérifier). Port 80/NAT/certificat non testés. Ne pas modifier les autres services.
 
 Sources : https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability et https://letsencrypt.org/2026/03/11/shorter-certs-certbot .
+
+## Retour bootstrap Certbot
+Adrien a installé Certbot Snap 5.12.1. Le premier bootstrap a refusé la capacité IP (détection par help et sélection PATH potentiellement apt). bootstrap-ip.sh privilégie désormais /snap/bin/certbot si présent et vérifie la version réellement choisie (>=5.3), sans tenter de supprimer un client apt éventuellement utilisé ailleurs. Bash -n et parsing 5.12.1 contrôlés localement ; émission réelle non encore confirmée. Aucun conteneur ingress n'existait au moment du refus.
