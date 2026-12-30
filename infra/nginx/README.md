@@ -11,3 +11,16 @@
 - Ne pas lancer update.sh ni docker compose down sur le projet historique. Après renouvellement du certificat, vérifier nginx -t puis recharger uniquement ce conteneur. Aucun autre service existant migré vers Nginx à ce stade.
 
 Certification TLS, port et comportement Nginx à tester sur serveur ; aucune preuve de fonctionnement réelle encore.
+
+
+## IP HTTPS public sans domaine — option validée en principe, à tester
+
+Let's Encrypt émet des certificats IP publics de courte durée (160 h). Certbot 5.3+ prend en charge --ip-address, 5.4+ pour webroot ; privilégier une version maintenue récente. Mode standalone : vérifier que le port TCP 80 est libre **et accessible depuis Internet** (NAT/pare-feu). Aucun changement de routeur ni ouverture automatique par ce dépôt. Si IP dynamique, renouvellement sur nouvelle IP nécessaire ; un domaine/DNS dynamique peut simplifier plus tard.
+
+- Configurer /etc/thelifeedit/ingress-ip avec l'IP publique exacte, et /etc/thelifeedit/ingress.env avec TLS_CERT_DIR=/etc/thelifeedit/tls et bind local au départ.
+- Installer install-ip-certificate.sh en root-owned /usr/local/sbin/tle-install-ip-certificate, 0755. Vérifier le chemin /srv/homeserver/infra/nginx avant installation ; le hook copie les fichiers réels (pas des liens symboliques Let’s Encrypt cassés dans un montage Docker) et recharge uniquement l'ingress TLE s'il existe.
+- Après vérification de l'accessibilité du port 80 et version Certbot, commande admin locale : `sudo certbot certonly --standalone --preferred-profile shortlived --ip-address IP_PUBLIQUE --deploy-hook /usr/local/sbin/tle-install-ip-certificate`. Fournir email si demandé. Ne pas servir de données réelles avec un certificat de staging ou non fiable.
+- Vérifier timer de renouvellement Certbot et journal ; les certificats IP expirent rapidement. La validation ACME doit rester réalisable pour chaque renouvellement. Vérifier séparément le certificat/HTTPS sur téléphone et les deux ports. Pas de désactivation de la vérification TLS.
+- Ports 8100 et 8101 confirmés libres par la pré-vérification SSH du 30/12/2026 (instantané, à revérifier). Port 80/NAT/certificat non testés. Ne pas modifier les autres services.
+
+Sources : https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability et https://letsencrypt.org/2026/03/11/shorter-certs-certbot .
