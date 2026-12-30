@@ -13,11 +13,25 @@ PY
 src="$(cd -- "$(dirname -- "$0")" && pwd)"
 dest=/srv/homeserver/infra/nginx
 etc=/etc/thelifeedit
-for tool in certbot docker openssl ss; do
+for tool in docker openssl ss; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
-help="$(certbot --help all)"
-[[ "$help" == *"--ip-address"* && "$help" == *"--preferred-profile"* ]] || { echo 'Certbot with IP certificates (5.3+) needed.' >&2; exit 1; }
+# Prefer the recent Snap client when present; sudo PATH may select an older apt client.
+if [[ -x /snap/bin/certbot ]]; then
+  certbot_bin=/snap/bin/certbot
+else
+  certbot_bin="$(command -v certbot)" || { echo 'Certbot not installed.' >&2; exit 1; }
+fi
+certbot_version="$("$certbot_bin" --version 2>&1)"
+if [[ ! "$certbot_version" =~ certbot[[:space:]]+([0-9]+)\.([0-9]+) ]]; then
+  echo 'Cannot determine Certbot version.' >&2; exit 1
+fi
+major="${BASH_REMATCH[1]}"
+minor="${BASH_REMATCH[2]}"
+(( major > 5 || (major == 5 && minor >= 3) )) || {
+  echo "Certbot with IP certificates (5.3+) needed; selected $certbot_bin ($certbot_version)." >&2; exit 1;
+}
+echo "Using $certbot_bin ($certbot_version)."
 [[ -z "$(docker ps -aq --filter label=com.docker.compose.project=homeserver-ingress)" ]] || {
   echo 'Ingress project already exists; refusing to replace it.' >&2; exit 1;
 }
@@ -55,7 +69,7 @@ else
   install -o root -g root -m 0755 "$src/install-ip-certificate.sh" "$hook"
 fi
 # Standalone ACME requires externally reachable TCP 80; Certbot prompts for email/terms.
-certbot certonly --standalone --preferred-profile shortlived --ip-address "$ip" \
+"$certbot_bin" certonly --standalone --preferred-profile shortlived --ip-address "$ip" \
   --keep-until-expiring --deploy-hook "$hook"
 # Also handle an existing valid certificate, for which deploy hook may not run.
 if [[ ! -s "$etc/tls/fullchain.pem" || ! -s "$etc/tls/privkey.pem" ]]; then
